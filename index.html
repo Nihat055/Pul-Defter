@@ -208,6 +208,50 @@ td.neg{font-weight:800;color:var(--out)}
 
 .toast{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(152px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;max-width:calc(100vw - 32px);box-shadow:var(--shadow)}
 
+/* məsləhətçi */
+.adv-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
+.adv-head h2{margin:0}
+.pill{flex:none;font-size:12px;font-weight:800;border-radius:999px;padding:4px 10px;background:var(--gold-soft);color:var(--gold);white-space:nowrap}
+.pill.ok{background:color-mix(in srgb, var(--in) 16%, transparent);color:var(--in)}
+.pill.bad{background:color-mix(in srgb, var(--out) 16%, transparent);color:var(--out)}
+.adv-lead{font-weight:700;margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+
+/* açılış ekranı */
+.splash{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;transition:opacity .4s ease, transform .4s ease}
+.splash-icon{position:relative;width:116px;height:116px;border-radius:30px;overflow:hidden;box-shadow:0 20px 44px rgba(10,54,68,.35);margin-bottom:6px}
+.splash-icon img{width:100%;height:100%;display:block}
+.splash-icon::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);transform:translateX(-120%)}
+.splash-name{font-family:var(--f-display);font-weight:800;font-size:30px;letter-spacing:-.02em}
+.splash-sub{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:.16em;text-transform:uppercase}
+.splash.out{opacity:0;transform:scale(1.06);pointer-events:none}
+.meter span{transition:width .9s cubic-bezier(.2,.8,.2,1)}
+
+/* toxunanda düymə azca basılır */
+.btn,.chip,.tab,.entry,.fab,.month-nav button,.seg button,.x{transition:transform .12s ease, background-color .15s ease}
+.btn:active,.chip:active,.tab:active,.entry:active,.month-nav button:active,.seg button:active,.x:active{transform:scale(.96)}
+.fab:active{transform:scale(.9)}
+
+@media (prefers-reduced-motion: no-preference){
+  .splash-icon{animation:pop .75s cubic-bezier(.2,.9,.25,1.25) both}
+  .splash-icon::after{animation:shine .9s .55s ease-in-out both}
+  .splash-name{animation:rise .5s .25s ease-out both}
+  .splash-sub{animation:rise .5s .4s ease-out both}
+  .view.enter > *{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+  .view.enter > *:nth-child(2){animation-delay:.06s}
+  .view.enter > *:nth-child(3){animation-delay:.12s}
+  .view.enter > *:nth-child(4){animation-delay:.18s}
+  .view.enter > *:nth-child(5){animation-delay:.24s}
+  .view.enter > *:nth-child(n+6){animation-delay:.3s}
+  .backdrop{animation:fade .2s ease-out}
+  .toast{animation:toastIn .25s ease-out}
+  .fab{animation:pop .5s 1.3s cubic-bezier(.2,.9,.25,1.25) backwards}
+  @keyframes pop{0%{transform:scale(.4) rotate(-14deg);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
+  @keyframes rise{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  @keyframes shine{to{transform:translateX(120%)}}
+  @keyframes toastIn{from{transform:translate(-50%,10px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+}
+
 @media (max-width:370px){
   .balance .big{font-size:34px}
   .tile .v{font-size:19px}
@@ -221,6 +265,11 @@ td.neg{font-weight:800;color:var(--out)}
 </style>
 </head>
 <body>
+<div id="splash" class="splash" aria-hidden="true">
+  <div class="splash-icon"><img src="icon-512.png" alt=""></div>
+  <div class="splash-name">Pul Dəftəri</div>
+  <div class="splash-sub">gəlir · xərc · yığım</div>
+</div>
 <div class="app">
   <header class="top">
     <div class="brand">
@@ -372,6 +421,16 @@ let viewYM=ymOf(new Date());
 let tab=lsGet(LS_TAB)||"overview";
 if(!["overview","list","savings"].includes(tab)) tab="overview";
 let listFilter="all";
+const REDUCE=!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
+let animateNext=false, countNext=false, enterT=null;
+function countUp(el,to){
+  const t0=performance.now(), dur=850;
+  const step=t=>{ const k=Math.min(1,(t-t0)/dur), v=to*(1-Math.pow(1-k,3)); el.textContent=(v<0?"−":"")+fmtNum(Math.abs(v)); if(k<1&&el.isConnected) requestAnimationFrame(step); };
+  el.textContent="0"; requestAnimationFrame(step);
+  /* telefon fonda olanda kadrlar dayanır: rəqəm yarıda qalmasın deyə son dəyəri mütləq yaz */
+  setTimeout(()=>{ el.textContent=(to<0?"−":"")+fmtNum(Math.abs(to)); },dur+80);
+}
+function buzz(){ try{ if(navigator.vibrate) navigator.vibrate(12); }catch(e){} }
 
 function normalize(id,d){
   if(!d||typeof d!=="object") return null;
@@ -500,51 +559,137 @@ function goalInfo(){
   return {name:settings.goalName,amount:settings.goalAmount,saved,remaining,monthsLeft,need};
 }
 
-function buildTips(st,p){
-  const tips=[];
-  if(st.list.length===0) return tips;
-  if(st.inc===0&&st.exp>0) tips.push({c:"bad",t:"Bu ay hələ gəlir yazmamısan. Maaşını əlavə et ki, limit və yığım hesablamaları düzgün çıxsın."});
-  if(st.inc>0){
-    if(st.isCur){
-      tips.push({c:"",t:"Gəlirinin "+settings.pct+"%-ni, yəni "+money(p.target)+" ayın əvvəlində ayrıca karta və ya qutuya at. Qalan "+money(st.inc-p.target)+" ilə ayı keçir."});
-      const left=p.budgetLeft-p.todaySpent;
-      if(left>=0) tips.push({c:"ok",t:"Ayın sonuna "+p.daysLeft+" gün qalıb. Gündə "+money(p.dailyLimit)+"-dan çox xərcləməsən, "+money(p.target)+" yığacaqsan."});
-      else tips.push({c:"bad",t:"Bu ay yığım hədəfini artıq "+money(-left)+" keçmisən. Qalan "+p.daysLeft+" gündə yalnız vacib xərcləri et ki, heç olmasa "+money(Math.max(0,st.inc-st.exp))+" qalsın."});
-      if(st.elapsed>=5&&p.projection>st.inc) tips.push({c:"bad",t:"Bu sürətlə ay sonunda təxminən "+money(p.projection)+" xərcləyəcəksən. Bu, gəlirindən "+money(p.projection-st.inc)+" çoxdur."});
-    } else if(st.isPast){
-      const saved=st.inc-st.exp;
-      if(saved>=p.target) tips.push({c:"ok",t:"Bu ay "+money(saved)+" qənaət etmisən, hədəf "+money(p.target)+" idi. Əla nəticədir."});
-      else if(saved>0) tips.push({c:"",t:"Bu ay "+money(saved)+" qalıb, hədəf "+money(p.target)+" idi. Fərq "+money(p.target-saved)+"."});
-      else tips.push({c:"bad",t:"Bu ay xərclər gəliri "+money(-saved)+" keçib."});
+/* ====================  məsləhətçi: xərc və gəlirinə əsasən  ==================== */
+function spendByCatUpTo(ym,day){ const r={}; for(const e of entries) if(e.month===ym&&e.type==="out"&&+e.date.slice(8,10)<=day) r[e.cat]=(r[e.cat]||0)+e.amount; return r; }
+function prevMonthsWithData(ym,n){ const have=new Set(entries.map(e=>e.month)); const out=[]; let m=ym; for(let i=0;i<12&&out.length<n;i++){ m=shiftYM(m,-1); if(have.has(m)) out.push(m); } return out; }
+
+function advisor(st,p){
+  const tips=[]; const add=(w,c,t)=>tips.push({w,c,t});
+  if(!st.list.length) return {status:null,tips};
+  const day=st.isCur?st.today:st.dim;
+  const mGen=MONTHS_GEN[+st.ym.slice(5)-1];
+  const outs=st.list.filter(e=>e.type==="out");
+
+  /* ümumi vəziyyət */
+  let status=null;
+  if(st.inc<=0){
+    status={c:"bad",label:"Gəlir yoxdur",t:"Bu ay gəlir yazılmayıb"+(st.exp>0?", amma "+money(st.exp)+" xərclənib":"")+". Maaşını əlavə et ki, limiti və yığımı hesablayım."};
+  } else if(st.isCur){
+    const projLeft=st.inc-p.projection;
+    if(st.elapsed<4) status={c:"",label:"Başlanğıc",t:"Ay təzə başlayıb. Hər xərci yazsan, bir neçə gündən sonra dəqiq proqnoz verəcəm."};
+    else if(projLeft>=p.target) status={c:"ok",label:"Yaxşı",t:"Bu sürətlə ayın sonunda təxminən "+money(projLeft)+" qalacaq. Hədəfin "+money(p.target)+" idi, çatırsan."};
+    else if(projLeft>0) status={c:"",label:"Diqqət",t:"Bu sürətlə ayın sonunda "+money(projLeft)+" qalacaq. Hədəfə "+money(p.target-projLeft)+" çatmır."};
+    else status={c:"bad",label:"Təhlükə",t:"Bu sürətlə ayın sonunda xərclər gəliri "+money(-projLeft)+" keçəcək."};
+  } else if(st.isPast){
+    const saved=st.inc-st.exp, rate=Math.round(saved/st.inc*100);
+    if(saved>=p.target) status={c:"ok",label:"Uğurlu ay",t:money(saved)+" yığmısan, gəlirin "+rate+"%-i. Hədəf "+settings.pct+"% idi."};
+    else if(saved>0) status={c:"",label:"Orta",t:money(saved)+" qalıb, gəlirin "+rate+"%-i. Hədəfə "+money(p.target-saved)+" çatmadı."};
+    else status={c:"bad",label:"Mənfi ay",t:"Xərclər gəliri "+money(-saved)+" keçib."};
+  }
+
+  /* gündəlik limit və yığım məbləği */
+  if(st.isCur&&st.inc>0){
+    const left=p.budgetLeft-p.todaySpent;
+    if(left>=0) add(90,"ok","Ayın sonuna "+p.daysLeft+" gün qalıb (bu gün daxil). Gündə "+money(p.dailyLimit)+"-dan çox xərcləməsən, "+money(p.target)+" yığacaqsan.");
+    else add(95,"bad","Yığım hədəfini artıq "+money(-left)+" keçmisən. Qalan "+p.daysLeft+" gündə yalnız vacib xərcləri et ki, heç olmasa "+money(Math.max(0,st.inc-st.exp))+" qalsın.");
+    if(st.today<=10) add(72,"","Gəlirinin "+settings.pct+"%-ni, yəni "+money(p.target)+" indi ayrıca karta və ya qutuya at. Qalan "+money(st.inc-p.target)+" ilə ayı keçir.");
+  }
+
+  /* kateqoriyalar keçmiş aylarla müqayisədə (eyni günlər üzrə) */
+  const hist=prevMonthsWithData(st.ym,3);
+  if(hist.length&&(st.isPast||st.elapsed>=7)){
+    const cur=spendByCatUpTo(st.ym,day), avg={};
+    for(const m of hist){ const r=spendByCatUpTo(m,day); for(const k in r) avg[k]=(avg[k]||0)+r[k]/hist.length; }
+    const ups=[], downs=[];
+    for(const k of new Set([...Object.keys(cur),...Object.keys(avg)])){
+      if(FIXED_CATS.has(k)) continue;
+      const c=cur[k]||0, a=avg[k]||0;
+      if(a>=10&&c>a*1.3&&c-a>=10) ups.push([k,c,a]);
+      else if(a>=15&&c<a*0.7&&a-c>=10) downs.push([k,c,a]);
+    }
+    ups.sort((x,y)=>(y[1]-y[2])-(x[1]-x[2])); downs.sort((x,y)=>(y[2]-y[1])-(x[2]-x[1]));
+    const per=(hist.length===1?"keçən ay":"son "+hist.length+" ayda")+(st.isCur?" eyni dövrdə":"");
+    ups.slice(0,2).forEach(([k,c,a],i)=>add(86-i*3,"bad",catOf(k).n+" xərcin artıb: "+money(c)+", halbuki "+per+" adətən "+money(a)+" olurdu (+"+Math.round((c/a-1)*100)+"%)."));
+    if(downs.length){ const [k,c,a]=downs[0]; add(48,"ok",catOf(k).n+" xərcini azaltmısan: "+money(c)+", adətən "+money(a)+" olurdu. Bu, "+money(a-c)+" qənaətdir."); }
+  }
+
+  /* ən çox pul gedən kateqoriya */
+  const cats=Object.entries(st.byCat).filter(([k])=>!FIXED_CATS.has(k)).sort((a,b)=>b[1]-a[1]);
+  if(cats.length>1&&st.exp>0){ const [k,v]=cats[0], sh=v/st.exp; if(sh>=0.3) add(70,"","Xərclərinin "+Math.round(sh*100)+"%-i "+catOf(k).n.toLowerCase()+" üçündür ("+money(v)+"). Bunu 20% azaltsan, ayda "+money(v*0.2)+" qənaət edərsən."); }
+
+  /* ən böyük tək xərc */
+  if(outs.length>=3&&st.exp>=50){
+    const big=outs.reduce((a,e)=>e.amount>a.amount?e:a), sh=big.amount/st.exp;
+    if(sh>=0.2&&!FIXED_CATS.has(big.cat)) add(60,"","Ən böyük xərcin "+money(big.amount)+" olub ("+catOf(big.cat).n.toLowerCase()+(big.note?", "+big.note:"")+", "+(+big.date.slice(8,10))+" "+mGen+"). Bu, ayın xərclərinin "+Math.round(sh*100)+"%-idir. Böyük alışdan əvvəl 1–2 gün gözləmək yaxşı vərdişdir.");
+  }
+
+  /* həftəsonu və iş günləri */
+  if(st.elapsed>=10){
+    const [y,m]=st.ym.split("-").map(Number); let we=0,wd=0,weN=0,wdN=0;
+    for(let d=1; d<=st.elapsed; d++){ const w=new Date(y,m-1,d).getDay(), v=st.byDay[d]||0; if(w===0||w===6){we+=v;weN++;} else {wd+=v;wdN++;} }
+    if(weN>=2&&wdN>=5){ const aWe=we/weN, aWd=wd/wdN; if(aWe>aWd*1.6&&aWe-aWd>=5) add(66,"","Həftəsonları gündə orta "+money(aWe)+" xərcləyirsən, iş günlərində isə "+money(aWd)+". Şənbə-bazar üçün əvvəlcədən limit qoy, məsələn gündə "+money(Math.ceil(aWd*1.3))+"."); }
+  }
+
+  /* xərcsiz günlər */
+  if(st.elapsed>=7&&st.exp>0){
+    let zero=0; for(let d=1; d<=st.elapsed; d++) if(!st.byDay[d]) zero++;
+    if(zero>=Math.ceil(st.elapsed/5)) add(38,"ok","Bu ay "+zero+" gün heç xərc etməmisən. Qənaət üçün ən yaxşı vərdiş budur.");
+    else add(44,"","Həftədə bir gün “xərcsiz gün” et. Gündəlik ortalamana görə bu, ayda təxminən "+money(p.avg*4)+" qənaət deməkdir.");
+  }
+
+  /* maaşdan sonrakı ilk həftə */
+  const sal=st.list.filter(e=>e.type==="in"&&e.cat==="salary").sort((a,b)=>a.date.localeCompare(b.date))[0];
+  if(sal&&st.inc>0){
+    const sd=+sal.date.slice(8,10);
+    if(day-sd>=6){
+      const w=outs.filter(e=>{ const d=+e.date.slice(8,10); return d>=sd&&d<=sd+6; }).reduce((a,e)=>a+e.amount,0);
+      if(w>=st.inc*0.35) add(78,"bad","Maaşdan sonrakı ilk 7 gündə gəlirin "+Math.round(w/st.inc*100)+"%-ni xərcləmisən ("+money(w)+"). Maaş gələn gün əvvəlcə yığım məbləğini ayır, sonra xərclə.");
     }
   }
-  const cats=Object.entries(st.byCat).filter(([k])=>!FIXED_CATS.has(k)).sort((a,b)=>b[1]-a[1]);
-  if(cats.length>1&&st.exp>0){
-    const [k,v]=cats[0]; const share=v/st.exp;
-    if(share>=0.3) tips.push({c:"",t:"Xərclərinin "+Math.round(share*100)+"%-i "+catOf(k).n.toLowerCase()+" üçündür ("+money(v)+"). Bunu 20% azaltsan, ayda "+money(v*0.2)+" qənaət edərsən."});
-  }
-  const small=st.list.filter(e=>e.type==="out"&&e.amount<5);
-  const smallSum=small.reduce((a,e)=>a+e.amount,0);
-  if(small.length>=6&&st.exp>0&&smallSum/st.exp>0.05) tips.push({c:"",t:small.length+" dəfə 5 ₼-dan az xərc etmisən, cəmi "+money(smallSum)+". Kiçik xərclər tez yığılır."});
+
+  /* sabit ödənişlərin payı */
+  if(st.inc>0){ const fixed=(st.byCat.bills||0)+(st.byCat.debt||0); if(fixed/st.inc>=0.45) add(68,"bad","Kommunal və kredit ödənişləri gəlirinin "+Math.round(fixed/st.inc*100)+"%-ni aparır ("+money(fixed)+"). Tariflərə, abunələrə və kreditin şərtlərinə bax."); }
+
+  /* əlavə gəlir */
+  const extra=st.list.filter(e=>e.type==="in"&&e.cat!=="salary").reduce((a,e)=>a+e.amount,0);
+  if(extra>0&&st.inc>extra) add(56,"ok","Bu ay maaşdan əlavə "+money(extra)+" gəlirin olub. Onu gündəlik xərclərə qatmadan birbaşa yığıma at.");
+
+  /* kiçik xərclər */
+  const small=outs.filter(e=>e.amount<5), smallSum=small.reduce((a,e)=>a+e.amount,0);
+  if(small.length>=6&&st.exp>0&&smallSum/st.exp>0.05) add(50,"",small.length+" dəfə 5 ₼-dan az xərc etmisən, cəmi "+money(smallSum)+". Kiçik xərclər hiss olunmadan yığılır.");
+
+  /* keçən ayla ümumi müqayisə */
   const prev=entries.filter(e=>e.month===shiftYM(st.ym,-1)&&e.type==="out");
   if(prev.length&&st.elapsed>0){
     const cut=st.isCur?st.elapsed:31;
     const prevSum=prev.filter(e=>+e.date.slice(8,10)<=cut).reduce((a,e)=>a+e.amount,0);
-    if(prevSum>0){
-      const diff=(st.exp-prevSum)/prevSum;
-      if(Math.abs(diff)>=0.05) tips.push({c:diff>0?"bad":"ok",t:"Keçən aya görə "+Math.round(Math.abs(diff)*100)+"% "+(diff>0?"çox":"az")+" xərcləmisən"+(st.isCur?" (ayın ilk "+st.elapsed+" günü üzrə)":"")+"."});
+    if(prevSum>0){ const diff=(st.exp-prevSum)/prevSum; if(Math.abs(diff)>=0.05) add(58,diff>0?"bad":"ok","Keçən aya görə "+Math.round(Math.abs(diff)*100)+"% "+(diff>0?"çox":"az")+" xərcləmisən"+(st.isCur?" (ayın ilk "+st.elapsed+" günü üzrə)":"")+"."); }
+  }
+
+  /* son ayların yığım faizi */
+  if(st.isCur){
+    const done=prevMonthsWithData(st.ym,3).map(monthStats).filter(s=>s.inc>0);
+    if(done.length>=2){
+      const r=Math.round(done.reduce((a,s)=>a+(s.inc-s.exp)/s.inc,0)/done.length*100);
+      if(r<settings.pct-5) add(62,"","Son "+done.length+" ayda orta hesabla gəlirinin "+r+"%-ni yığmısan, hədəfin "+settings.pct+"%. Hədəfi birdən yox, hər ay 5% artır.");
+      else if(r>=settings.pct+5) add(36,"ok","Son "+done.length+" ayda orta "+r+"% yığmısan, bu hədəfdən yüksəkdir. Hədəfi "+Math.min(50,settings.pct+5)+"%-ə qaldırmağı düşün.");
     }
   }
+
+  /* hədəf */
   const g=goalInfo();
   if(g&&st.isCur){
-    if(g.remaining<=0) tips.push({c:"ok",t:"“"+g.name+"” hədəfinə çatmısan. Yeni hədəf qoy."});
+    if(g.remaining<=0) add(84,"ok","“"+g.name+"” hədəfinə çatmısan. Yeni hədəf qoy.");
     else if(g.monthsLeft>0){
       const over=st.inc>0&&g.need>p.target;
-      tips.push({c:over?"bad":"",t:"“"+g.name+"” üçün hər ay "+money(g.need)+" yığmalısan ("+g.monthsLeft+" ay qalıb)."+(over?" Bu, indiki "+settings.pct+"% hədəfindən çoxdur; faizi artır və ya müddəti uzat.":"")});
+      add(84,over?"bad":"","“"+g.name+"” üçün hər ay "+money(g.need)+" yığmalısan ("+g.monthsLeft+" ay qalıb)."+(over?" Bu, indiki "+settings.pct+"% hədəfindən çoxdur. Faizi artır və ya müddəti uzat.":""));
     }
   }
-  return tips.slice(0,6);
+
+  tips.sort((a,b)=>b.w-a.w);
+  return {status,tips:tips.slice(0,6)};
 }
+
 
 /* ====================  ekran  ==================== */
 function render(){
@@ -555,6 +700,11 @@ function render(){
   $("view-list").hidden=tab!=="list";
   $("view-savings").hidden=tab!=="savings";
   $("monthNav").style.visibility=tab==="savings"?"hidden":"visible";
+  if(animateNext&&!REDUCE){
+    const v=$("view-"+tab); v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");
+    clearTimeout(enterT); enterT=setTimeout(()=>v.classList.remove("enter"),900);
+  }
+  animateNext=false;
   if(tab==="overview") renderOverview(); else if(tab==="list") renderList(); else renderSavings();
 }
 
@@ -576,17 +726,21 @@ function renderOverview(){
   const st=monthStats(viewYM), p=plan(st);
   const bal=st.inc-st.exp;
   const spentShare=st.inc>0?Math.min(1,st.exp/st.inc):(st.exp>0?1:0);
+  const anim=countNext&&!REDUCE; countNext=false;
+  const balNum=h("span",{text:(bal<0?"−":"")+fmtNum(Math.abs(bal))});
+  const meterBar=h("span",{style:"width:"+(anim?0:(spentShare*100).toFixed(1))+"%"});
+  if(anim){ countUp(balNum,bal); setTimeout(()=>{ meterBar.style.width=(spentShare*100).toFixed(1)+"%"; },40); }
   root.append(h("div",{class:"balance"},
     h("div",null,
       h("div",{class:"label",text:"Qalıq · "+ymLabel(viewYM)}),
-      h("div",{class:"big num"},(bal<0?"−":"")+fmtNum(Math.abs(bal)),h("small",{text:"₼"}))
+      h("div",{class:"big num"},balNum,h("small",{text:"₼"}))
     ),
     h("div",{class:"flows"},
       h("div",{class:"flow"},h("div",{class:"k",text:"Gəlir"}),h("div",{class:"v num",text:"+"+money(st.inc)})),
       h("div",{class:"flow"},h("div",{class:"k",text:"Xərc"}),h("div",{class:"v num",text:"−"+money(st.exp)}))
     ),
     h("div",null,
-      h("div",{class:"meter"},h("span",{style:"width:"+(spentShare*100).toFixed(1)+"%"})),
+      h("div",{class:"meter"},meterBar),
       h("div",{class:"meter-note",text:st.inc>0?"Gəlirin "+Math.round(st.exp/st.inc*100)+"%-i xərclənib":(st.exp>0?"Bu ay gəlir yazılmayıb":"Bu ay hələ qeyd yoxdur")})
     )
   ));
@@ -606,9 +760,15 @@ function renderOverview(){
   }
   root.append(h("div",{class:"tiles"},tiles));
 
-  const tips=buildTips(st,p);
-  root.append(h("div",{class:"card"},h("h2",null,"Məsləhətlər",h("span",{class:"sub",text:"rəqəmlərinə əsasən"})),
-    tips.length?h("ul",{class:"tips"},tips.map(t=>h("li",{class:t.c||null,text:t.t}))):h("p",{class:"muted",text:"Bu ay üçün qeyd əlavə edəndə məsləhətlər burada çıxacaq."})));
+  const adv=advisor(st,p);
+  const advCard=h("div",{class:"card"},
+    h("div",{class:"adv-head"},
+      h("h2",null,"Məsləhətçi",h("span",{class:"sub",text:"sənin rəqəmlərinə görə"})),
+      adv.status?h("span",{class:"pill "+(adv.status.c||""),text:adv.status.label}):null));
+  if(adv.status) advCard.append(h("p",{class:"adv-lead",text:adv.status.t}));
+  if(adv.tips.length) advCard.append(h("ul",{class:"tips"},adv.tips.map(t=>h("li",{class:t.c||null,text:t.t}))));
+  else if(!adv.status) advCard.append(h("p",{class:"muted",text:"Bu ay üçün qeyd əlavə edəndə məsləhətlər burada çıxacaq."}));
+  root.append(advCard);
 
   if(st.exp>0){
     root.append(h("div",{class:"card"},h("h2",null,"Günlər üzrə xərc",h("span",{class:"sub",text:"sarı xətt: orta"})),dailyChart(st,p)));
@@ -788,7 +948,7 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("sheet").hidden
 $("fDelete").addEventListener("click",()=>{
   if(!editing) return;
   if(!delArmed){ delArmed=true; const b=$("fDelete"); b.classList.add("armed"); b.textContent="Təsdiqlə, sil"; return; }
-  removeEntry(editing.id); closeSheet(); toast("Qeyd silindi"); render();
+  removeEntry(editing.id); buzz(); closeSheet(); toast("Qeyd silindi"); render();
 });
 $("sheet").addEventListener("submit",e=>{
   e.preventDefault();
@@ -798,7 +958,7 @@ $("sheet").addEventListener("submit",e=>{
   const date=/^\d{4}-\d{2}-\d{2}$/.test($("fDate").value)?$("fDate").value:ymd(new Date());
   const entry={type:sheetType,amount:Math.round(amt*100)/100,cat:sheetCat,note:$("fNote").value.trim().slice(0,120),date:date,month:date.slice(0,7),createdAt:editing?editing.createdAt:new Date().toISOString()};
   saveEntry(editing?editing.id:null,entry);
-  closeSheet(); viewYM=entry.month;
+  buzz(); closeSheet(); viewYM=entry.month;
   toast((entry.type==="in"?"+":"−")+money(entry.amount)+" · "+catOf(entry.cat).n+" yazıldı");
   render();
 });
@@ -806,9 +966,9 @@ $("sheet").addEventListener("submit",e=>{
 /* ====================  digər  ==================== */
 let toastT=null;
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>{t.hidden=true;},2600); }
-function setTab(t){ tab=t; lsSet(LS_TAB,t); render(); window.scrollTo(0,0); }
-$("prevM").addEventListener("click",()=>{ viewYM=shiftYM(viewYM,-1); render(); });
-$("nextM").addEventListener("click",()=>{ viewYM=shiftYM(viewYM,1); render(); });
+function setTab(t){ if(t!==tab){ animateNext=true; countNext=t==="overview"; } tab=t; lsSet(LS_TAB,t); render(); window.scrollTo(0,0); }
+$("prevM").addEventListener("click",()=>{ viewYM=shiftYM(viewYM,-1); animateNext=true; countNext=true; render(); });
+$("nextM").addEventListener("click",()=>{ viewYM=shiftYM(viewYM,1); animateNext=true; countNext=true; render(); });
 $("fab").addEventListener("click",()=>openSheet({type:"out"}));
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
 
@@ -860,6 +1020,15 @@ loadLocal();
 render();
 syncIdle();
 pull();
+/* açılış ekranı: ikon və ad görünür, sonra proqram yumşaq açılır */
+(function(){
+  const sp=$("splash"); if(!sp) return;
+  setTimeout(()=>{
+    sp.classList.add("out");
+    animateNext=true; countNext=true; render();
+    setTimeout(()=>sp.remove(),450);
+  },REDUCE?120:1250);
+})();
 if("serviceWorker" in navigator && location.protocol==="https:"){
   window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); });
 }
