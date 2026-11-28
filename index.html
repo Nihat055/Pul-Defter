@@ -208,6 +208,17 @@ td.neg{font-weight:800;color:var(--out)}
 
 .toast{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(152px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;max-width:calc(100vw - 32px);box-shadow:var(--shadow)}
 
+/* hazırkı balans */
+.wallet{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px 14px 12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wallet-main{min-width:0}
+.wallet-k{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.02em}
+.wallet-v{font-family:var(--f-display);font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.wallet-v.neg{color:var(--out)}
+.wallet.editing{flex-direction:column;align-items:stretch;gap:8px;padding:16px}
+.wallet.editing .wallet-k{font-family:var(--f-display);font-size:17px;color:var(--ink);letter-spacing:-.01em}
+.wallet-form{display:flex;gap:8px;flex-wrap:wrap}
+.wallet-form .input{flex:1 1 140px}
+
 /* məsləhətçi */
 .adv-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
 .adv-head h2{margin:0}
@@ -377,7 +388,7 @@ const CATS={
 };
 const CAT_MAP={}; for(const t of ["out","in"]) for(const c of CATS[t]) CAT_MAP[c.k]=c;
 const FIXED_CATS=new Set(["bills","debt"]);
-const DEFAULT_SETTINGS={pct:20,goalName:"",goalAmount:0,goalBy:""};
+const DEFAULT_SETTINGS={pct:20,goalName:"",goalAmount:0,goalBy:"",openingBalance:0,balanceSet:false};
 
 /* ====================  köməkçilər  ==================== */
 const $=id=>document.getElementById(id);
@@ -595,6 +606,17 @@ function advisor(st,p){
     if(st.today<=10) add(72,"","Gəlirinin "+settings.pct+"%-ni, yəni "+money(p.target)+" indi ayrıca karta və ya qutuya at. Qalan "+money(st.inc-p.target)+" ilə ayı keçir.");
   }
 
+  /* hazırkı balans ayın sonuna çatırmı */
+  if(settings.balanceSet&&st.isCur){
+    const b=currentBalance(), rest=st.dim-st.today;
+    if(b<=0) add(97,"bad","Balansın "+signed(b)+"-dir. Növbəti gəlirə qədər yalnız vacib xərcləri et.");
+    else if(p.avg>0&&rest>0&&st.elapsed>=5){
+      const runway=b/p.avg;
+      if(runway<rest) add(88,"bad","İndiki sürətlə balansın ("+money(b)+") təxminən "+Math.max(1,Math.floor(runway))+" günə çatacaq, ayın sonuna isə "+rest+" gün qalıb. Gündə "+money(b/rest)+"-dan çox xərcləmə.");
+      else if(runway>=rest*2) add(40,"ok","Balansın ("+money(b)+") indiki sürətlə "+(runway>60?"iki aydan çox":Math.floor(runway)+" günə")+" çatır. Ayın sonuna rahat çatırsan.");
+    }
+  }
+
   /* kateqoriyalar keçmiş aylarla müqayisədə (eyni günlər üzrə) */
   const hist=prevMonthsWithData(st.ym,3);
   if(hist.length&&(st.isPast||st.elapsed>=7)){
@@ -710,9 +732,50 @@ function render(){
 
 function tile(k,v,sub,cls){ return h("div",{class:"tile"+(cls?" "+cls:"")},h("div",{class:"k",text:k}),h("div",{class:"v num",text:v}),sub?h("div",{class:"s",text:sub}):null); }
 
+/* ====================  hazırkı balans  ====================
+   Balans = başlanğıc məbləğ + bu günə qədərki bütün gəlirlər − bütün xərclər.
+   "Düzəlt" ilə real məbləği yazanda başlanğıc məbləğ ona uyğun yenidən hesablanır. */
+function currentBalance(){
+  const t=ymd(new Date()); let n=Number(settings.openingBalance)||0;
+  for(const e of entries) if(e.date<=t) n+= e.type==="in"?e.amount:-e.amount;
+  return n;
+}
+let balEdit=false;
+function balanceCard(){
+  if(settings.balanceSet&&!balEdit){
+    const b=currentBalance();
+    return h("div",{class:"wallet"},
+      h("div",{class:"wallet-main"},
+        h("div",{class:"wallet-k",text:"İndi balansında"}),
+        h("div",{class:"wallet-v num"+(b<0?" neg":""),text:signed(b)})),
+      h("button",{class:"btn ghost",type:"button",text:"Düzəlt",onclick:()=>{balEdit=true;render();setTimeout(()=>{try{$("balIn").focus();}catch(e){}},50);}}));
+  }
+  const inp=h("input",{id:"balIn",class:"input",inputmode:"decimal",autocomplete:"off",placeholder:"məs. 350",
+    value:settings.balanceSet?String(Math.round(currentBalance()*100)/100).replace(".",","):""});
+  const err=h("div",{class:"err",hidden:true});
+  const save=h("button",{class:"btn primary",type:"button",text:"Yadda saxla"});
+  const doSave=()=>{
+    const raw=inp.value.trim().replace(/^−/,"-"); const neg=raw.charAt(0)==="-";
+    const v=parseAmount(neg?raw.slice(1):raw);
+    if(!raw||isNaN(v)){ err.textContent="Məbləği rəqəmlə yaz, məsələn 350 və ya 1250,40."; err.hidden=false; return; }
+    const actual=neg?-v:v;
+    const netNow=currentBalance()-(Number(settings.openingBalance)||0);
+    saveSettings({...settings,openingBalance:Math.round((actual-netNow)*100)/100,balanceSet:true});
+    balEdit=false; buzz(); toast("Balans: "+signed(actual)); render();
+  };
+  save.addEventListener("click",doSave);
+  inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); doSave(); } });
+  return h("div",{class:"wallet editing"},
+    h("div",{class:"wallet-k",text:settings.balanceSet?"Balansını düzəlt":"İndi nə qədər pulun var?"}),
+    h("p",{class:"muted",text:"Kartında və nağd pulunda olan ümumi məbləği yaz. Bundan sonra hər gəlir balansı artıracaq, hər xərc azaldacaq."}),
+    h("div",{class:"wallet-form"},inp,save,settings.balanceSet?h("button",{class:"btn ghost",type:"button",text:"Ləğv",onclick:()=>{balEdit=false;render();}}):null),
+    err);
+}
+
 function renderOverview(){
   const root=$("view-overview"); root.replaceChildren();
   if(entries.length===0){
+    root.append(balanceCard());
     root.append(h("div",{class:"welcome"},
       h("h1",{text:"İlk qeydini yaz"}),
       h("p",{text:"Maaşını aldınsa gəlir kimi, bu gün nəsə aldınsa xərc kimi əlavə et. Ayın sonunda gəlir, xərc, gündəlik orta xərc və yığım üçün məsləhətlər burada görünəcək."}),
@@ -730,9 +793,10 @@ function renderOverview(){
   const balNum=h("span",{text:(bal<0?"−":"")+fmtNum(Math.abs(bal))});
   const meterBar=h("span",{style:"width:"+(anim?0:(spentShare*100).toFixed(1))+"%"});
   if(anim){ countUp(balNum,bal); setTimeout(()=>{ meterBar.style.width=(spentShare*100).toFixed(1)+"%"; },40); }
+  root.append(balanceCard());
   root.append(h("div",{class:"balance"},
     h("div",null,
-      h("div",{class:"label",text:"Qalıq · "+ymLabel(viewYM)}),
+      h("div",{class:"label",text:"Ayın qalığı · "+ymLabel(viewYM)}),
       h("div",{class:"big num"},balNum,h("small",{text:"₼"}))
     ),
     h("div",{class:"flows"},
@@ -854,7 +918,7 @@ function renderSavings(){
   save.addEventListener("click",()=>{
     const amt=amtIn.value.trim()?parseAmount(amtIn.value):0;
     if(isNaN(amt)||amt<0){ err.textContent="Hədəf məbləğini rəqəmlə yaz, məsələn 1200."; err.hidden=false; return; }
-    saveSettings({pct:+pctIn.value,goalName:nameIn.value.trim().slice(0,60),goalAmount:Math.round(amt*100)/100,goalBy:/^\d{4}-\d{2}$/.test(byIn.value)?byIn.value:""});
+    saveSettings({...settings,pct:+pctIn.value,goalName:nameIn.value.trim().slice(0,60),goalAmount:Math.round(amt*100)/100,goalBy:/^\d{4}-\d{2}$/.test(byIn.value)?byIn.value:""});
     toast("Yığım planı yadda saxlanıldı"); render();
   });
   root.append(h("div",{class:"card"},h("h2",{text:"Yığım planı"}),
