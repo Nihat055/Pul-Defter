@@ -1,7 +1,7 @@
 /* Pul Dəftəri - sadə oflayn keş.
    Səhifə həmişə əvvəlcə şəbəkədən gəlir (yeniliklər dərhal görünsün),
    şəbəkə yoxdursa keşdəki nüsxə açılır. Firebase sorğuları keşə yazılmır. */
-const CACHE = "pul-20261128-1";
+const CACHE = "pul-20261129-app";
 const SHELL = ["./", "./index.html", "./manifest.json",
                "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 

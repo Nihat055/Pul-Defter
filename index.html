@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pul Dəftəri">
@@ -41,7 +41,12 @@
 }
 *{box-sizing:border-box}
 html,body{min-height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+html{touch-action:manipulation;overscroll-behavior:none}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%;
+  /* əsl proqram kimi: mətn seçilmir, uzun basanda menyu çıxmır, kənara dartanda səhifə yaylanmır */
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+img,svg{-webkit-user-drag:none;user-select:none}
 [hidden]{display:none!important}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -836,6 +841,14 @@ $("importFile").addEventListener("change",async()=>{
     toast(added?added+" qeyd bərpa olundu":"Yeni qeyd tapılmadı"); render();
   }catch(e){ toast("Fayl oxunmadı: bu, Pul Dəftəri ehtiyat nüsxəsi deyil"); }
 });
+
+/* əsl proqram kimi: iki barmaqla yaxınlaşdırma, iki dəfə toxunub böyütmə və uzun basma menyusu olmasın */
+const isField=t=>t&&t.closest&&t.closest("input,textarea");
+["gesturestart","gesturechange","gestureend"].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
+document.addEventListener("touchmove",e=>{ if(e.touches&&e.touches.length>1) e.preventDefault(); },{passive:false});
+document.addEventListener("contextmenu",e=>{ if(!isField(e.target)) e.preventDefault(); });
+document.addEventListener("selectstart",e=>{ if(!isField(e.target)) e.preventDefault(); });
+document.addEventListener("wheel",e=>{ if(e.ctrlKey) e.preventDefault(); },{passive:false});
 
 /* tətbiqə qayıdanda və internet gələndə buludu yoxla */
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"){ render(); pull(); } });
